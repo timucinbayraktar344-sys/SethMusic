@@ -1,7 +1,11 @@
+
 name: Seth Music APK Build
 
 on:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -15,26 +19,44 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Accept Android SDK licenses
+        shell: bash
         run: |
+          set +o pipefail
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          set -o pipefail
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.9
+          gradle-version: '8.9'
 
       - name: Extract Android project
+        shell: bash
         run: |
-          unzip Seth_Music_Android_Project.zip -d project
-          find project -name settings.gradle
+          unzip -q Seth_Music_Android_Project.zip -d project
+
+          PROJECT_DIR=$(find project -type f -name settings.gradle -print -quit | xargs -r dirname)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: settings.gradle bulunamadı!"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project directory: $PROJECT_DIR"
 
       - name: Build APK
         run: |
-          PROJECT_DIR=$(dirname "$(find project -name settings.gradle | head -n 1)")
           cd "$PROJECT_DIR"
           gradle --no-daemon assembleDebug
 
@@ -43,3 +65,4 @@ jobs:
         with:
           name: Seth-Music-debug-APK
           path: project/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
